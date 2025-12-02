@@ -1,0 +1,6 @@
+# ninja log v6
+1	47	1764702901068038149	build.ninja	c9709721bea61abc
+0	610	1764702901074305390	CMakeFiles/CodeGeneration.dir/src/parser.cpp.o	67c9cf0a4d6f6399
+0	618	1764702901074198306	CMakeFiles/CodeGeneration.dir/src/Lexer.cpp.o	c7a5ce0de4cd5a0c
+0	651	1764702901074003388	CMakeFiles/CodeGeneration.dir/src/main.cpp.o	6fff5cf1f4efd76f
+651	750	1764702901724997244	CodeGeneration	a30efb913586db4e
