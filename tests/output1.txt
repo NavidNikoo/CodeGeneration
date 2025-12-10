@@ -1,52 +1,22 @@
-Token: Identifier Lexeme: function
-Token: Identifier Lexeme: main
-Token: Separator Lexeme: (
-Token: Separator Lexeme: )
-Token: Keyword Lexeme: integer
-Token: Identifier Lexeme: x
-Token: Separator Lexeme: ;
-Token: Separator Lexeme: {
-<Statement> -> <Print>
-<Print> -> put ( <Expression> ) ;
-Token: Keyword Lexeme: put
-Token: Separator Lexeme: (
-Token: Identifier Lexeme: x
-Token: Separator Lexeme: )
-Token: Separator Lexeme: ;
-<Statement> -> <Scan>
-<Scan> -> get ( <IDs> ) ;
-Token: Keyword Lexeme: get
-Token: Separator Lexeme: (
-Token: Identifier Lexeme: x
-Token: Separator Lexeme: )
-Token: Separator Lexeme: ;
-<Statement> -> <If>
-<If> -> if ( <Condition> ) <Statement> <OptElse> fi
-Token: Keyword Lexeme: if
-Token: Separator Lexeme: (
-Token: Identifier Lexeme: x
-Token: Operator Lexeme: >
-Token: Integer Lexeme: 0
-Token: Separator Lexeme: )
-<Statement> -> <Print>
-<Print> -> put ( <Expression> ) ;
-Token: Keyword Lexeme: put
-Token: Separator Lexeme: (
-Token: String Lexeme: true
-Token: Separator Lexeme: )
-Token: Separator Lexeme: ;
-Token: Keyword Lexeme: else
-<Statement> -> <Print>
-<Print> -> put ( <Expression> ) ;
-Token: Keyword Lexeme: put
-Token: Separator Lexeme: (
-Token: String Lexeme: false
-Token: Separator Lexeme: )
-Token: Separator Lexeme: ;
-Token: Keyword Lexeme: fi
-<Statement> -> <Return>
-<Return> -> return ; | return <Expression> ;
-Token: Keyword Lexeme: return
-Token: Separator Lexeme: ;
-Token: Separator Lexeme: }
-Parsing finished successfully.
+One Possible Assembly Code Listing
+
+1    PUSHM    10001
+2    STDOUT
+3    STDIN
+4    POPM    10001
+5    PUSHM    10001
+6    PUSHI    0
+7    GRT
+8    JUMPZ    12
+9    PUSHI    1
+10    STDOUT
+11    JUMP    14
+12    PUSHI    0
+13    STDOUT
+
+
+Symbol Table
+
+Identifier  MemoryLocation  Type
+main  10000  integer
+x  10001  integer

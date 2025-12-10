@@ -1,6 +1,15 @@
 # ninja log v6
-1	47	1764702901068038149	build.ninja	c9709721bea61abc
-0	610	1764702901074305390	CMakeFiles/CodeGeneration.dir/src/parser.cpp.o	67c9cf0a4d6f6399
+1	47	1765388367004680097	build.ninja	c9709721bea61abc
+8	623	1765387675535055729	CMakeFiles/CodeGeneration.dir/src/main.cpp.o	6fff5cf1f4efd76f
+9	593	1765387675535863329	CMakeFiles/CodeGeneration.dir/src/parser.cpp.o	67c9cf0a4d6f6399
 0	618	1764702901074198306	CMakeFiles/CodeGeneration.dir/src/Lexer.cpp.o	c7a5ce0de4cd5a0c
-0	651	1764702901074003388	CMakeFiles/CodeGeneration.dir/src/main.cpp.o	6fff5cf1f4efd76f
-651	750	1764702901724997244	CodeGeneration	a30efb913586db4e
+623	754	1765387676149499954	CodeGeneration	a30efb913586db4e
+5	646	1765389168587973838	CMakeFiles/CodeGeneration.dir/src/main.cpp.o	6fff5cf1f4efd76f
+7	583	1765404197166693502	CMakeFiles/CodeGeneration.dir/src/main.cpp.o	6fff5cf1f4efd76f
+4	549	1765404783939637940	CMakeFiles/CodeGeneration.dir/src/parser.cpp.o	67c9cf0a4d6f6399
+549	674	1765404784485226455	CodeGeneration	a30efb913586db4e
+4	513	1765406243264897480	CMakeFiles/CodeGeneration.dir/src/parser.cpp.o	67c9cf0a4d6f6399
+4	530	1765406243264608061	CMakeFiles/CodeGeneration.dir/src/main.cpp.o	6fff5cf1f4efd76f
+530	618	1765406243790829330	CodeGeneration	a30efb913586db4e
+5	680	1765407015279756447	CMakeFiles/CodeGeneration.dir/src/parser.cpp.o	67c9cf0a4d6f6399
+680	785	1765407015954265373	CodeGeneration	a30efb913586db4e

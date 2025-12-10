@@ -23,7 +23,9 @@ void ConsoleSink::emit(std::string_view line) {
     std::cout << line << "\n";
 }
 
-struct ParseError : std::runtime_error { using std::runtime_error::runtime_error; };
+struct ParseError : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
 
 // ------------ small utils ------------
 static inline bool contains(std::string_view s, std::string_view sub) {
@@ -33,7 +35,10 @@ static inline bool contains(std::string_view s, std::string_view sub) {
 // ------------ Parser impl ------------
 Parser::Parser(Lexer& lex, TraceConfig trace, ParserPolicy policy,
                std::shared_ptr<ProductionSink> sink)
-    : lex_(lex), trace_(std::move(trace)), policy_(std::move(policy)), sink_(std::move(sink)) {
+    : lex_(lex),
+      trace_(std::move(trace)),
+      policy_(std::move(policy)),
+      sink_(std::move(sink)) {
     advance();
 }
 
@@ -51,13 +56,16 @@ bool Parser::isKw(const char* s) const {
     if (!policy_.lenientKeywords) {
         return (tok_.type == TokenType::Keyword) && (tok_.lexeme == s);
     }
-    // lenient: Keyword 또는 Identifier여도 lexeme가 같으면 허용
     if (tok_.type == TokenType::Keyword || tok_.type == TokenType::Identifier)
         return tok_.lexeme == s;
     return false;
 }
-bool Parser::isOp(const char* s) const { return tok_.type == TokenType::Operator  && tok_.lexeme == s; }
-bool Parser::isSep(const char* s) const { return tok_.type == TokenType::Separator && tok_.lexeme == s; }
+bool Parser::isOp(const char* s) const {
+    return tok_.type == TokenType::Operator && tok_.lexeme == s;
+}
+bool Parser::isSep(const char* s) const {
+    return tok_.type == TokenType::Separator && tok_.lexeme == s;
+}
 
 [[noreturn]] void Parser::errorHere(const std::string& msg) const {
     throw ParseError("Syntax error: " + msg +
@@ -76,11 +84,9 @@ void Parser::echoToken() {
 void Parser::prod(Rule r, const char* text) {
     if (!trace_.master) return;
 
-    // 선택 규칙만 출력(비워두면 전부 허용)
     if (!trace_.enabled.empty() && trace_.enabled.count(r) == 0)
         return;
 
-    // 자동 필터: ε / Opt / 상위 스캐폴딩
     if (trace_.hideEpsilon && contains(text, "ε")) return;
     if (trace_.hideOpt && contains(text, "Opt ")) return;
     if (trace_.hideScaffolding &&
@@ -89,75 +95,107 @@ void Parser::prod(Rule r, const char* text) {
     sink_->emit(text);
 }
 
-// ------------ expect ------------
+// ------------ expect / consume ------------
 void Parser::expectIdentifier() {
     if (tok_.type != TokenType::Identifier) errorHere("identifier expected");
-    echoToken(); advance();
+    echoToken();
+    advance();
 }
+
 void Parser::expectKw(const char* s) {
     if (!isKw(s)) errorHere(std::string("'") + s + "' expected");
-    echoToken(); advance();
+    echoToken();
+    advance();
 }
+
 void Parser::expectOp(const char* s) {
     if (!isOp(s)) errorHere(std::string("operator '") + s + "' expected");
-    echoToken(); advance();
+    echoToken();
+    advance();
 }
+
 void Parser::expectSep(const char* s) {
     if (!isSep(s)) errorHere(std::string("separator '") + s + "' expected");
-    echoToken(); advance();
+    echoToken();
+    advance();
+}
+
+std::string Parser::consumeIdentifier() {
+    if (tok_.type != TokenType::Identifier) {
+        errorHere("identifier expected");
+    }
+    std::string name = tok_.lexeme;
+    echoToken();
+    advance();
+    return name;
 }
 
 // =================== Grammar ===================
 
 // <Rat25F> -> <Opt Function Definitions> <Opt Declaration List> <Statement List>
 void Parser::parseRat25F() {
-    prod(Rule::Rat25F, "<Rat25F> -> <Opt Function Definitions> <Opt Declaration List> <Statement List>");
+    prod(Rule::Rat25F,
+         "<Rat25F> -> <Opt Function Definitions> <Opt Declaration List> <Statement List>");
     skipBannerStrings();
-    parseOptFunctionDefinitions();
+    parseOptFunctionDefinitions();   // will be ε for A3
     skipBannerStrings();
     parseOptDeclarationList();
     skipBannerStrings();
     parseStatementList();
 }
 
-
-// ----- Function defs -----
+// ----- Function defs (kept but not used in A3) -----
 void Parser::parseOptFunctionDefinitions() {
-    skipBannerStrings();  // <== NEW (handles banners before the first function)
+    skipBannerStrings();
     if (isKw("function")) {
-        prod(Rule::OptFuncDefs, "<Opt Function Definitions> -> <Function Definitions>");
+        prod(Rule::OptFuncDefs,
+             "<Opt Function Definitions> -> <Function Definitions>");
         parseFunctionDefinitions();
     } else {
         prod(Rule::OptFuncDefs, "<Opt Function Definitions> -> ε");
     }
 }
+
 void Parser::parseFunctionDefinitions() {
-    prod(Rule::FuncDefs, "<Function Definitions> -> <Function> <Function Definitions Prime>");
+    prod(Rule::FuncDefs,
+         "<Function Definitions> -> <Function> <Function Definitions Prime>");
     parseFunction();
     parseFunctionDefinitionsPrime();
 }
+
 void Parser::parseFunctionDefinitionsPrime() {
-    skipBannerStrings();  // <== NEW (handles banners *between* functions)
+    skipBannerStrings();
     if (isKw("function")) {
-        prod(Rule::FuncDefsPrime, "<Function Definitions Prime> -> <Function> <Function Definitions Prime>");
+        prod(Rule::FuncDefsPrime,
+             "<Function Definitions Prime> -> <Function> <Function Definitions Prime>");
         parseFunction();
         parseFunctionDefinitionsPrime();
     } else {
         prod(Rule::FuncDefsPrime, "<Function Definitions Prime> -> ε");
     }
 }
+
 void Parser::parseFunction() {
-    prod(Rule::Function, "<Function> -> function <Identifier> ( <Opt Parameter List> ) <Opt Declaration List> <Body>");
+    prod(Rule::Function,
+         "<Function> -> function <Identifier> ( <Opt Parameter List> ) "
+         "<Opt Declaration List> <Body>");
     expectKw("function");
-    expectIdentifier();
+
+    std::string fname = consumeIdentifier();
+    if (symtab_.find(fname)) {
+        errorHere("identifier '" + fname + "' already declared");
+    } else {
+        symtab_.insert(fname, VarType::Integer);
+    }
+
     expectSep("(");
     parseOptParameterList();
     expectSep(")");
     parseOptDeclarationList();
     parseBody();
 }
+
 void Parser::parseOptParameterList() {
-    // parameters start with an identifier, not the qualifier
     if (tok_.type == TokenType::Identifier) {
         prod(Rule::OptParamList, "<Opt Parameter List> -> <Parameter List>");
         parseParameterList();
@@ -165,14 +203,18 @@ void Parser::parseOptParameterList() {
         prod(Rule::OptParamList, "<Opt Parameter List> -> ε");
     }
 }
+
 void Parser::parseParameterList() {
-    prod(Rule::ParamList, "<Parameter List> -> <Parameter> <Parameter List Prime>");
+    prod(Rule::ParamList,
+         "<Parameter List> -> <Parameter> <Parameter List Prime>");
     parseParameter();
     parseParameterListPrime();
 }
+
 void Parser::parseParameterListPrime() {
     if (isSep(",")) {
-        prod(Rule::ParamListPrime, "<Parameter List Prime> -> , <Parameter> <Parameter List Prime>");
+        prod(Rule::ParamListPrime,
+             "<Parameter List Prime> -> , <Parameter> <Parameter List Prime>");
         expectSep(",");
         parseParameter();
         parseParameterListPrime();
@@ -180,46 +222,68 @@ void Parser::parseParameterListPrime() {
         prod(Rule::ParamListPrime, "<Parameter List Prime> -> ε");
     }
 }
+
 void Parser::parseParameter() {
-    // <Parameter> -> <IDs> <Qualifier>
     prod(Rule::Parameter, "<Parameter> -> <IDs> <Qualifier>");
-    parseIDs();
-    parseQualifier();
-}
-void Parser::parseQualifier() {
-    if (isKw("integer") || isKw("boolean") || isKw("real")) {
-        prod(Rule::Qualifier, "<Qualifier> -> integer | boolean | real");
-        echoToken(); advance();
+
+    std::string name = consumeIdentifier();
+    VarType t = parseQualifier();
+    if (!symtab_.find(name)) {
+        symtab_.insert(name, t);
     } else {
-        errorHere("qualifier (integer|boolean|real) expected");
+        errorHere("parameter '" + name + "' already declared");
+    }
+}
+
+// For Assignment 3: no real type is allowed.
+VarType Parser::parseQualifier() {
+    if (isKw("integer")) {
+        prod(Rule::Qualifier, "<Qualifier> -> integer");
+        echoToken();
+        advance();
+        return VarType::Integer;
+    } else if (isKw("boolean")) {
+        prod(Rule::Qualifier, "<Qualifier> -> boolean");
+        echoToken();
+        advance();
+        return VarType::Boolean;
+    } else if (isKw("real")) {
+        errorHere("real type is not allowed in this assignment");
+    } else {
+        errorHere("qualifier (integer|boolean) expected");
     }
 }
 
 void Parser::parseBody() {
     prod(Rule::Body, "<Body> -> { <Opt Statement List> }");
     expectSep("{");
-    parseOptStatementList(); // instead of parseStatementList()
+    parseOptStatementList();
     expectSep("}");
 }
 
 // ----- Declarations -----
 void Parser::parseOptDeclarationList() {
     if (isKw("integer") || isKw("boolean") || isKw("real")) {
-        prod(Rule::OptDeclList, "<Opt Declaration List> -> <Declaration List>");
+        prod(Rule::OptDeclList,
+             "<Opt Declaration List> -> <Declaration List>");
         parseDeclarationList();
     } else {
         prod(Rule::OptDeclList, "<Opt Declaration List> -> ε");
     }
 }
+
 void Parser::parseDeclarationList() {
-    prod(Rule::DeclList, "<Declaration List> -> <Declaration> ; <Declaration List Prime>");
+    prod(Rule::DeclList,
+         "<Declaration List> -> <Declaration> ; <Declaration List Prime>");
     parseDeclaration();
     expectSep(";");
     parseDeclarationListPrime();
 }
+
 void Parser::parseDeclarationListPrime() {
     if (isKw("integer") || isKw("boolean") || isKw("real")) {
-        prod(Rule::DeclListPrime, "<Declaration List Prime> -> <Declaration> ; <Declaration List Prime>");
+        prod(Rule::DeclListPrime,
+             "<Declaration List Prime> -> <Declaration> ; <Declaration List Prime>");
         parseDeclaration();
         expectSep(";");
         parseDeclarationListPrime();
@@ -227,16 +291,51 @@ void Parser::parseDeclarationListPrime() {
         prod(Rule::DeclListPrime, "<Declaration List Prime> -> ε");
     }
 }
+
 void Parser::parseDeclaration() {
     prod(Rule::Declaration, "<Declaration> -> <Qualifier> <IDs>");
-    parseQualifier();
-    parseIDs();
+    VarType t = parseQualifier();
+    parseIDsWithType(t);
 }
+
+// --- IDs for declarations: insert with type ---
+void Parser::parseIDsWithType(VarType t) {
+    prod(Rule::IDs, "<IDs> -> <Identifier> <IDs Prime>");
+
+    std::string name = consumeIdentifier();
+    if (!symtab_.find(name)) {
+        symtab_.insert(name, t);
+    } else {
+        errorHere("identifier '" + name + "' already declared");
+    }
+
+    while (isSep(",")) {
+        prod(Rule::IDsPrime, "<IDs Prime> -> , <IDs>");
+        expectSep(",");
+        name = consumeIdentifier();
+        if (!symtab_.find(name)) {
+            symtab_.insert(name, t);
+        } else {
+            errorHere("identifier '" + name + "' already declared");
+        }
+    }
+
+    prod(Rule::IDsPrime, "<IDs Prime> -> ε");
+}
+
+// --- IDs for usage (e.g., get(ID1, ID2,...)) ---
 void Parser::parseIDs() {
     prod(Rule::IDs, "<IDs> -> <Identifier> <IDs Prime>");
+    if (tok_.type != TokenType::Identifier)
+        errorHere("identifier expected");
+
+    if (!symtab_.find(tok_.lexeme))
+        errorHere("identifier '" + tok_.lexeme + "' used before declaration");
+
     expectIdentifier();
     parseIDsPrime();
 }
+
 void Parser::parseIDsPrime() {
     if (isSep(",")) {
         prod(Rule::IDsPrime, "<IDs Prime> -> , <IDs>");
@@ -249,41 +348,40 @@ void Parser::parseIDsPrime() {
 
 // ----- Statements -----
 void Parser::parseStatementList() {
-    // Skip any stray banner strings before deciding if there are statements
-    skipBannerStrings();                 // <<== NEW
+    skipBannerStrings();
 
-    // Make Statement List *effectively optional* when there's nothing to parse.
     if (tok_.type == TokenType::EndOfFile || isSep("}")) {
-        prod(Rule::StatementList, "<Statement List> -> ε"); // <<== NEW production line
+        prod(Rule::StatementList, "<Statement List> -> ε");
         return;
     }
 
-    // If a statement *can* start, parse it; otherwise epsilon.
-    if (isSep("{") || tok_.type == TokenType::Identifier || isKw("if") || isKw("return")
-        || isKw("put") || isKw("get") || isKw("while") ) {
-        prod(Rule::StatementList, "<Statement List> -> <Statement> <Statement List Prime>");
+    if (isSep("{") || tok_.type == TokenType::Identifier || isKw("if") ||
+        isKw("return") || isKw("put") || isKw("get") || isKw("while")) {
+        prod(Rule::StatementList,
+             "<Statement List> -> <Statement> <Statement List Prime>");
         parseStatement();
         parseStatementListPrime();
-        } else {
-            prod(Rule::StatementList, "<Statement List> -> ε"); // <<== NEW safe fallback
-        }
+    } else {
+        prod(Rule::StatementList, "<Statement List> -> ε");
+    }
 }
 
 void Parser::parseStatementListPrime() {
-    skipBannerStrings();                 // <<== NEW
+    skipBannerStrings();
 
     if (tok_.type == TokenType::EndOfFile || isSep("}")) {
         prod(Rule::StatementListPrime, "<Statement List Prime> -> ε");
         return;
     }
-    if (isSep("{") || tok_.type == TokenType::Identifier || isKw("if") || isKw("return")
-        || isKw("put") || isKw("get") || isKw("while")) {
-        prod(Rule::StatementListPrime, "<Statement List Prime> -> <Statement> <Statement List Prime>");
+    if (isSep("{") || tok_.type == TokenType::Identifier || isKw("if") ||
+        isKw("return") || isKw("put") || isKw("get") || isKw("while")) {
+        prod(Rule::StatementListPrime,
+             "<Statement List Prime> -> <Statement> <Statement List Prime>");
         parseStatement();
         parseStatementListPrime();
-        } else {
-            prod(Rule::StatementListPrime, "<Statement List Prime> -> ε");
-        }
+    } else {
+        prod(Rule::StatementListPrime, "<Statement List Prime> -> ε");
+    }
 }
 
 void Parser::parseOptStatementList() {
@@ -294,19 +392,14 @@ void Parser::parseOptStatementList() {
     parseStatementList();
 }
 
-
 void Parser::parseStatement() {
-
-    // Consume banner strings that appear as standalone "statements"
-    if (tok_.type == TokenType::String) { // banner/comment line
-        advance();                         // no echo
-        // After consuming, let the caller continue its loop.
-        // We return to let StatementList/Prime handle sequencing.
-        prod(Rule::Statement, "<Statement> -> ε"); // optional: mark we consumed nothing
+    if (tok_.type == TokenType::String) {
+        // banner/comment line
+        advance();
+        prod(Rule::Statement, "<Statement> -> ε");
         return;
     }
 
-    // 선택된 대안만 출력 (메뉴판 제거)
     if (isSep("{")) {
         prod(Rule::Statement, "<Statement> -> <Compound>");
         parseCompound();
@@ -332,40 +425,78 @@ void Parser::parseStatement() {
         errorHere("statement expected");
     }
 }
+
 void Parser::parseCompound() {
     prod(Rule::Compound, "<Compound> -> { <Statement List> }");
     expectSep("{");
     parseStatementList();
     expectSep("}");
 }
+
 void Parser::parseAssign() {
     prod(Rule::Assign, "<Assign> -> <Identifier> = <Expression> ;");
-    expectIdentifier();
+
+    if (!symtab_.find(tok_.lexeme))
+        errorHere("identifier '" + tok_.lexeme + "' used before declaration");
+
+    std::string name = consumeIdentifier();
+    int addr = symtab_.getAddress(name);
+
     expectOp("=");
-    parseExpression();
+    parseExpression();        // leaves value on stack
     expectSep(";");
+
+    emit("POPM", addr);       // pop result into memory
 }
+
 void Parser::parseIf() {
-    prod(Rule::If, "<If> -> if ( <Condition> ) <Statement> <OptElse> fi");
+    prod(Rule::If,
+         "<If> -> if ( <Condition> ) <Statement> <OptElse> fi");
+
     expectKw("if");
     expectSep("(");
     parseCondition();
     expectSep(")");
+
+    // after Condition, TOS is 1 or 0
+    int jmpzIndex = nextInstr;
+    emit("JUMPZ", -1);    // patch later
+
+    // then-part
     parseStatement();
-    parseOptElse();
-    expectKw("fi");
-}
-void Parser::parseOptElse() {
+
     if (isKw("else")) {
-        prod(Rule::OptElse, "<OptElse> -> else <Statement>");
+        // jump over else
+        int jumpOverElseIndex = nextInstr;
+        emit("JUMP", -1);
+
+        // false branch should come here
+        code[jmpzIndex - 1].operand = nextInstr;
+
         expectKw("else");
         parseStatement();
+
+        // after else
+        code[jumpOverElseIndex - 1].operand = nextInstr;
     } else {
-        prod(Rule::OptElse, "<OptElse> -> ε");
+        // no else: false goes to first instruction after then
+        code[jmpzIndex - 1].operand = nextInstr;
+    }
+
+    expectKw("fi");
+}
+
+void Parser::parseOptElse() {
+    // grammar helper only; real codegen is done in parseIf
+    if (isKw("else")) {
+        expectKw("else");
+        parseStatement();
     }
 }
+
 void Parser::parseReturn() {
-    prod(Rule::Return, "<Return> -> return ; | return <Expression> ;");
+    prod(Rule::Return,
+         "<Return> -> return ; | return <Expression> ;");
     expectKw("return");
     if (isSep(";")) {
         expectSep(";");
@@ -374,130 +505,245 @@ void Parser::parseReturn() {
         expectSep(";");
     }
 }
+
 void Parser::parsePrint() {
     prod(Rule::Print, "<Print> -> put ( <Expression> ) ;");
     expectKw("put");
     expectSep("(");
-    parseExpression();
+
+    parseExpression();        // leaves value on stack
     expectSep(")");
     expectSep(";");
+
+    emit("STDOUT");           // prints top of stack
 }
+
 void Parser::parseScan() {
     prod(Rule::Scan, "<Scan> -> get ( <IDs> ) ;");
     expectKw("get");
     expectSep("(");
-    parseIDs();
+
+    if (!symtab_.find(tok_.lexeme))
+        errorHere("identifier '" + tok_.lexeme + "' used before declaration");
+
+    std::string name = consumeIdentifier();
     expectSep(")");
     expectSep(";");
+
+    emit("STDIN");
+    emit("POPM", symtab_.getAddress(name));
 }
+
 void Parser::parseWhile() {
-    prod(Rule::While, "<While> -> while ( <Condition> ) <Statement>");
+    prod(Rule::While,
+         "<While> -> while ( <Condition> ) <Statement>");
+
+    // label at start of loop
+    int loopStart = nextInstr;
+    emit("LABEL");
+
     expectKw("while");
     expectSep("(");
     parseCondition();
     expectSep(")");
-    parseStatement();
+
+    // jump out of loop if condition false
+    int jmpzIndex = nextInstr;
+    emit("JUMPZ", -1);    // patch after body
+
+    parseStatement();     // body, usually a <Compound>
+
+    // jump back to start of loop
+    emit("JUMP", loopStart);
+
+    // patch JUMPZ target to first instruction after the loop
+    code[jmpzIndex - 1].operand = nextInstr;
 }
 
 // ----- Expressions -----
 void Parser::parseCondition() {
-    prod(Rule::Condition, "<Condition> -> <Expression> <Relop> <Expression>");
+    prod(Rule::Condition,
+         "<Condition> -> <Expression> <Relop> <Expression>");
     parseExpression();
     parseRelop();
     parseExpression();
+
+    // After both expressions, apply relational op
+    switch (lastRelop_) {
+        case RelopKind::LES: emit("LES"); break;
+        case RelopKind::GRT: emit("GRT"); break;
+        case RelopKind::LEQ: emit("LEQ"); break;
+        case RelopKind::GEQ: emit("GEQ"); break;
+        case RelopKind::EQ:  emit("EQU"); break;
+        case RelopKind::NEQ: emit("NEQ"); break;
+        default:
+            errorHere("relational operator expected");
+    }
+    lastRelop_ = RelopKind::None;
 }
 
 void Parser::parseRelop() {
-    if (isOp("==") || isOp("!=") || isOp(">") || isOp("<") || isOp("<=") || isOp(">=")) {
-        if (trace_.master && trace_.enabled.count(Rule::Relop)) {
-            sink_->emit(std::string("<Relop> -> ") + tok_.lexeme);
-        }
-        echoToken();
-        advance();
+    if (isOp("==")) {
+        lastRelop_ = RelopKind::EQ;
+    } else if (isOp("!=")) {
+        lastRelop_ = RelopKind::NEQ;
+    } else if (isOp(">")) {
+        lastRelop_ = RelopKind::GRT;
+    } else if (isOp("<")) {
+        lastRelop_ = RelopKind::LES;
+    } else if (isOp(">=")) {
+        lastRelop_ = RelopKind::GEQ;
+    } else if (isOp("<=")) {
+        lastRelop_ = RelopKind::LEQ;
     } else {
         errorHere("relational operator expected");
     }
+
+    if (trace_.master && trace_.enabled.count(Rule::Relop)) {
+        sink_->emit(std::string("<Relop> -> ") + tok_.lexeme);
+    }
+    echoToken();
+    advance();
 }
 
 void Parser::parseExpression() {
-    prod(Rule::Expression, "<Expression> -> <Term> <Expression Prime>");
+    prod(Rule::Expression,
+         "<Expression> -> <Term> <Expression Prime>");
     parseTerm();
     parseExpressionPrime();
 }
+
 void Parser::parseExpressionPrime() {
     if (isOp("+")) {
-        prod(Rule::ExpressionPrime, "<Expression Prime> -> + <Term> <Expression Prime>");
+        prod(Rule::ExpressionPrime,
+             "<Expression Prime> -> + <Term> <Expression Prime>");
         expectOp("+");
         parseTerm();
+        emit("ADD");
         parseExpressionPrime();
     } else if (isOp("-")) {
-        prod(Rule::ExpressionPrime, "<Expression Prime> -> - <Term> <Expression Prime>");
+        prod(Rule::ExpressionPrime,
+             "<Expression Prime> -> - <Term> <Expression Prime>");
         expectOp("-");
         parseTerm();
+        emit("SUB");
         parseExpressionPrime();
     } else {
         prod(Rule::ExpressionPrime, "<Expression Prime> -> ε");
     }
 }
+
 void Parser::parseTerm() {
     prod(Rule::Term, "<Term> -> <Factor> <Term Prime>");
     parseFactor();
     parseTermPrime();
 }
+
 void Parser::parseTermPrime() {
     if (isOp("*")) {
-        prod(Rule::TermPrime, "<Term Prime> -> * <Factor> <Term Prime>");
+        prod(Rule::TermPrime,
+             "<Term Prime> -> * <Factor> <Term Prime>");
         expectOp("*");
         parseFactor();
+        emit("MUL");
         parseTermPrime();
     } else if (isOp("/")) {
-        prod(Rule::TermPrime, "<Term Prime> -> / <Factor> <Term Prime>");
+        prod(Rule::TermPrime,
+             "<Term Prime> -> / <Factor> <Term Prime>");
         expectOp("/");
         parseFactor();
+        emit("DIV");
         parseTermPrime();
     } else {
         prod(Rule::TermPrime, "<Term Prime> -> ε");
     }
 }
+
 void Parser::parseFactor() {
     if (isOp("-")) {
         prod(Rule::Factor, "<Factor> -> - <Primary>");
         expectOp("-");
+        // unary minus: 0 - <Primary>
+        emit("PUSHI", 0);
         parsePrimary();
+        emit("SUB");
     } else {
         prod(Rule::Factor, "<Factor> -> <Primary>");
         parsePrimary();
     }
 }
+
 void Parser::parsePrimary() {
     if (tok_.type == TokenType::Identifier) {
-        prod(Rule::Primary, "<Primary> -> <Identifier> <Primary Prime>");
+        prod(Rule::Primary,
+             "<Primary> -> <Identifier> <Primary Prime>");
+
+        if (!symtab_.find(tok_.lexeme))
+            errorHere("identifier '" + tok_.lexeme + "' used before declaration");
+
+        int addr = symtab_.getAddress(tok_.lexeme);
+        emit("PUSHM", addr);
         expectIdentifier();
         parsePrimaryPrime();
+
     } else if (tok_.type == TokenType::Integer) {
         prod(Rule::Primary, "<Primary> -> <Integer>");
-        echoToken(); advance();
+        int value = std::stoi(tok_.lexeme);
+        emit("PUSHI", value);
+        echoToken();
+        advance();
+
     } else if (tok_.type == TokenType::Real) {
-        prod(Rule::Primary, "<Primary> -> <Real>");
-        echoToken(); advance();
+        // simplified Rat25F disallows real arithmetic in A3
+        errorHere("real literal not allowed in this assignment");
+
     } else if (isSep("(")) {
         prod(Rule::Primary, "<Primary> -> ( <Expression> )");
         expectSep("(");
         parseExpression();
         expectSep(")");
-    } else if ((tok_.lexeme == "true" || tok_.lexeme == "false")
-               && (tok_.type == TokenType::Identifier || tok_.type == TokenType::Keyword)) {
+
+    } else if ((tok_.lexeme == "true" || tok_.lexeme == "false") &&
+               (tok_.type == TokenType::Identifier ||
+                tok_.type == TokenType::Keyword)) {
+        // bare true/false as booleans
         prod(Rule::Primary, "<Primary> -> true | false");
-        echoToken(); advance();
-    } else if (policy_.allowStringPrimary && tok_.type == TokenType::String) {
+        int value = (tok_.lexeme == "true") ? 1 : 0;
+        emit("PUSHI", value);
+        echoToken();
+        advance();
+
+    } else if (tok_.type == TokenType::String) {
+        // handle string literals in expressions, e.g. put("true");
         prod(Rule::Primary, "<Primary> -> <String>");
-        echoToken(); advance();
+        // Strip quotes if present
+        std::string s = tok_.lexeme;
+        if (!s.empty() && s.front() == '"' && s.back() == '"' && s.size() >= 2) {
+            s = s.substr(1, s.size() - 2);
+        }
+
+        // Map "true"/"false" strings to booleans; other strings -> 0
+        if (s == "true") {
+            emit("PUSHI", 1);
+        } else if (s == "false") {
+            emit("PUSHI", 0);
+        } else {
+            // For A3 we don't actually support printing arbitrary strings,
+            // so just push 0 as a dummy value.
+            emit("PUSHI", 0);
+        }
+
+        echoToken();
+        advance();
+
     } else {
         errorHere("primary expected");
     }
 }
+
 void Parser::parsePrimaryPrime() {
     if (isSep("(")) {
+        // function call – not really used in simplified A3, so just parse arguments
         prod(Rule::PrimaryPrime, "<Primary Prime> -> ( <IDs> )");
         expectSep("(");
         parseIDs();
@@ -507,7 +753,7 @@ void Parser::parsePrimaryPrime() {
     }
 }
 
-//Comment handling
+// ---------- Comment handling ----------
 void Parser::skipDocStrings() {
     while (tok_.type == TokenType::String) {
         echoToken();
@@ -515,10 +761,38 @@ void Parser::skipDocStrings() {
     }
 }
 
-// Consume any top-level/bare string tokens (banner comments).
 void Parser::skipBannerStrings() {
     while (tok_.type == TokenType::String) {
         // do NOT echo; banners should be invisible in output
         advance();
     }
+}
+
+// ---------- Code emission ----------
+void Parser::emit(const std::string& op) {
+    code.push_back({ op, -1 });
+    nextInstr++;
+}
+
+void Parser::emit(const std::string& op, int val) {
+    code.push_back({ op, val });
+    nextInstr++;
+}
+
+// ---------- Dumpers for main.cpp ----------
+void Parser::dumpAssembly(std::ostream& out) const {
+    out << "One Possible Assembly Code Listing\n\n";
+    for (std::size_t i = 0; i < code.size(); ++i) {
+        out << (i + 1) << "    " << code[i].op;
+        if (code[i].operand != -1) {
+            out << "    " << code[i].operand;
+        }
+        out << "\n";
+    }
+    out << "\n";
+}
+
+void Parser::dumpSymbolTable(std::ostream& out) const {
+    out << "Symbol Table\n\n";
+    symtab_.print(out);   // prints header + rows
 }

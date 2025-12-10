@@ -4,8 +4,12 @@
 #include <string>
 #include <string_view>
 #include <unordered_set>
+#include <vector>
+
 #include "Lexer.h"
 #include "Token.h"
+#include "SymbolTable.h"
+#include "Instruction.h"
 
 enum class StartSymbol {
     Program,     // <Rat25F>
@@ -25,6 +29,12 @@ enum class Rule {
     Condition, Relop, Expression, ExpressionPrime, Term, TermPrime, Factor, Primary, PrimaryPrime
 };
 
+// NEW: relational operator kind for codegen
+enum class RelopKind {
+    None,
+    EQ, NEQ, GRT, LES, GEQ, LEQ
+};
+
 struct TraceConfig {
     bool master = true;          // Print on/off
     bool hideEpsilon = true;     // hide "ε"
@@ -33,13 +43,14 @@ struct TraceConfig {
 
     // Rule based print on/off
     std::unordered_set<Rule> enabled = {
-        Rule::Statement, Rule::Assign, Rule::If, Rule::Return, Rule::Print, Rule::Scan, Rule::While
+        Rule::Statement, Rule::Assign, Rule::If, Rule::Return,
+        Rule::Print, Rule::Scan, Rule::While
     };
 };
 
 struct ParserPolicy {
-    bool echoTokens = true;         // print token eco
-    bool lenientKeywords = true;    // allow identifier keyword
+    bool echoTokens = true;         // print token echo
+    bool lenientKeywords = true;    // allow identifier as keyword if same lexeme
     bool allowStringPrimary = true; // Primary allow string
 };
 
@@ -65,6 +76,12 @@ public:
     // select starting symbol
     void parse(StartSymbol start = StartSymbol::Program);
 
+    // accessors for code + symbols (used by main.cpp later)
+    const std::vector<Instruction>& getCode() const { return code; }
+    const SymbolTable& getSymtab() const { return symtab_; }
+    void dumpAssembly(std::ostream& out) const;
+    void dumpSymbolTable(std::ostream& out) const;
+
 private:
     void parseRat25F();
 
@@ -77,7 +94,7 @@ private:
     void parseParameterList();
     void parseParameterListPrime();
     void parseParameter();
-    void parseQualifier();
+    VarType parseQualifier();
     void parseBody();
     void parseOptDeclarationList();
     void parseDeclarationList();
@@ -85,6 +102,7 @@ private:
     void parseDeclaration();
     void parseIDs();
     void parseIDsPrime();
+    void parseIDsWithType(VarType t);
 
     // Statements
     void parseStatementList();
@@ -94,7 +112,7 @@ private:
     void parseCompound();
     void parseAssign();
     void parseIf();
-    void parseOptElse();
+    void parseOptElse();   // kept for completeness (no codegen here)
     void parseReturn();
     void parsePrint();
     void parseScan();
@@ -123,16 +141,20 @@ private:
     // production print
     void prod(Rule r, const char* text);
 
-    // expect
+    // expect / consume
     void expectIdentifier();
     void expectKw(const char* s);
     void expectOp(const char* s);
     void expectSep(const char* s);
+    std::string consumeIdentifier();
 
     //handling comments
     void skipDocStrings();
     void skipBannerStrings();
 
+    // codegen helpers
+    void emit(const std::string& op);           // no operand
+    void emit(const std::string& op, int val);  // with operand
 
 private:
     Lexer& lex_;
@@ -140,4 +162,10 @@ private:
     TraceConfig trace_;
     ParserPolicy policy_;
     std::shared_ptr<ProductionSink> sink_;
+
+    SymbolTable symtab_;
+    std::vector<Instruction> code;
+    int nextInstr = 1;                // instruction index (starts at 1)
+
+    RelopKind lastRelop_ = RelopKind::None; // NEW: last relational op for <Condition>
 };

@@ -10,6 +10,7 @@ add_executable(CodeGeneration
         ${SRC_DIR}/main.cpp
         ${SRC_DIR}/Lexer.cpp
         ${SRC_DIR}/parser.cpp
+        src/Instruction.h
 )
 
 # So #include "Lexer.h", "parser.h", "Token.h" works
