@@ -119,15 +119,15 @@ private:
     void parseWhile();
 
     // Expressions
-    void parseCondition();
-    void parseRelop();
-    void parseExpression();
-    void parseExpressionPrime();
-    void parseTerm();
-    void parseTermPrime();
-    void parseFactor();
-    void parsePrimary();
-    void parsePrimaryPrime();
+    void    parseCondition();
+    void    parseRelop();
+    VarType parseExpression();
+    VarType parseExpressionPrime(VarType inherited);
+    VarType parseTerm();
+    VarType parseTermPrime(VarType inherited);
+    VarType parseFactor();
+    VarType parsePrimary();
+    void    parsePrimaryPrime();
 
     // helpers
     void advance();

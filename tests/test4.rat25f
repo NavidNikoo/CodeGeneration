@@ -1,0 +1,9 @@
+boolean b1 ;
+boolean b2 ;
+integer x ;
+{
+  b1 = true;
+  b2 = false;
+  x = b1 + b2; 
+}
+

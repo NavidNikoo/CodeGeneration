@@ -1,0 +1,1 @@
+Syntax error: identifier 'bool' used before declaration at line 1, col 5 (near 'bool')

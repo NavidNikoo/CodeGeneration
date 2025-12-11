@@ -1,0 +1,1 @@
+Syntax error: identifier 'true' used before declaration at line 5, col 12 (near 'true')

@@ -606,74 +606,107 @@ void Parser::parseRelop() {
     advance();
 }
 
-void Parser::parseExpression() {
+VarType Parser::parseExpression() {
     prod(Rule::Expression,
          "<Expression> -> <Term> <Expression Prime>");
-    parseTerm();
-    parseExpressionPrime();
+    VarType t = parseTerm();
+    return parseExpressionPrime(t);
 }
 
-void Parser::parseExpressionPrime() {
+VarType Parser::parseExpressionPrime(VarType inherited) {
     if (isOp("+")) {
         prod(Rule::ExpressionPrime,
              "<Expression Prime> -> + <Term> <Expression Prime>");
         expectOp("+");
-        parseTerm();
+        VarType rhs = parseTerm();
+
+        // + 연산 타입 검사: 둘 다 integer만 허용
+        if (inherited != VarType::Integer || rhs != VarType::Integer) {
+            errorHere("type mismatch: '+' only allowed on integer operands");
+        }
+
         emit("ADD");
-        parseExpressionPrime();
+        return parseExpressionPrime(VarType::Integer);
+
     } else if (isOp("-")) {
         prod(Rule::ExpressionPrime,
              "<Expression Prime> -> - <Term> <Expression Prime>");
         expectOp("-");
-        parseTerm();
+        VarType rhs = parseTerm();
+
+        if (inherited != VarType::Integer || rhs != VarType::Integer) {
+            errorHere("type mismatch: '-' only allowed on integer operands");
+        }
+
         emit("SUB");
-        parseExpressionPrime();
+        return parseExpressionPrime(VarType::Integer);
+
     } else {
         prod(Rule::ExpressionPrime, "<Expression Prime> -> ε");
+        return inherited;
     }
 }
 
-void Parser::parseTerm() {
+VarType Parser::parseTerm() {
     prod(Rule::Term, "<Term> -> <Factor> <Term Prime>");
-    parseFactor();
-    parseTermPrime();
+    VarType t = parseFactor();
+    return parseTermPrime(t);
 }
 
-void Parser::parseTermPrime() {
+VarType Parser::parseTermPrime(VarType inherited) {
     if (isOp("*")) {
         prod(Rule::TermPrime,
              "<Term Prime> -> * <Factor> <Term Prime>");
         expectOp("*");
-        parseFactor();
+        VarType rhs = parseFactor();
+
+        if (inherited != VarType::Integer || rhs != VarType::Integer) {
+            errorHere("type mismatch: '*' only allowed on integer operands");
+        }
+
         emit("MUL");
-        parseTermPrime();
+        return parseTermPrime(VarType::Integer);
+
     } else if (isOp("/")) {
         prod(Rule::TermPrime,
              "<Term Prime> -> / <Factor> <Term Prime>");
         expectOp("/");
-        parseFactor();
+        VarType rhs = parseFactor();
+
+        if (inherited != VarType::Integer || rhs != VarType::Integer) {
+            errorHere("type mismatch: '/' only allowed on integer operands");
+        }
+
         emit("DIV");
-        parseTermPrime();
+        return parseTermPrime(VarType::Integer);
+
     } else {
         prod(Rule::TermPrime, "<Term Prime> -> ε");
+        return inherited;
     }
 }
-
-void Parser::parseFactor() {
+VarType Parser::parseFactor() {
     if (isOp("-")) {
         prod(Rule::Factor, "<Factor> -> - <Primary>");
         expectOp("-");
         // unary minus: 0 - <Primary>
         emit("PUSHI", 0);
-        parsePrimary();
+        VarType t = parsePrimary();
+
+        if (t != VarType::Integer) {
+            errorHere("unary '-' only allowed on integer expressions");
+        }
+
         emit("SUB");
+        return VarType::Integer;
     } else {
         prod(Rule::Factor, "<Factor> -> <Primary>");
-        parsePrimary();
+        return parsePrimary();
     }
 }
 
-void Parser::parsePrimary() {
+
+VarType Parser::parsePrimary() {
     if (tok_.type == TokenType::Identifier) {
         prod(Rule::Primary,
              "<Primary> -> <Identifier> <Primary Prime>");
@@ -681,10 +714,15 @@ void Parser::parsePrimary() {
         if (!symtab_.find(tok_.lexeme))
             errorHere("identifier '" + tok_.lexeme + "' used before declaration");
 
-        int addr = symtab_.getAddress(tok_.lexeme);
+        // ★ 여기: 타입도 같이 가져오기
+        VarType t = symtab_.getType(tok_.lexeme);
+        int addr  = symtab_.getAddress(tok_.lexeme);
+
         emit("PUSHM", addr);
         expectIdentifier();
         parsePrimaryPrime();
+
+        return t;   // ← 이 identifier의 타입을 돌려줌
 
     } else if (tok_.type == TokenType::Integer) {
         prod(Rule::Primary, "<Primary> -> <Integer>");
@@ -693,15 +731,19 @@ void Parser::parsePrimary() {
         echoToken();
         advance();
 
+        return VarType::Integer;
+
     } else if (tok_.type == TokenType::Real) {
         // simplified Rat25F disallows real arithmetic in A3
         errorHere("real literal not allowed in this assignment");
+        return VarType::Integer; // 도달 안 하지만 컴파일러용
 
     } else if (isSep("(")) {
         prod(Rule::Primary, "<Primary> -> ( <Expression> )");
         expectSep("(");
-        parseExpression();
+        VarType inner = parseExpression();  // ★ 내부 식 타입 받아오기
         expectSep(")");
+        return inner;
 
     } else if ((tok_.lexeme == "true" || tok_.lexeme == "false") &&
                (tok_.type == TokenType::Identifier ||
@@ -713,33 +755,41 @@ void Parser::parsePrimary() {
         echoToken();
         advance();
 
+        return VarType::Boolean;
+
     } else if (tok_.type == TokenType::String) {
         // handle string literals in expressions, e.g. put("true");
         prod(Rule::Primary, "<Primary> -> <String>");
-        // Strip quotes if present
         std::string s = tok_.lexeme;
         if (!s.empty() && s.front() == '"' && s.back() == '"' && s.size() >= 2) {
             s = s.substr(1, s.size() - 2);
         }
 
-        // Map "true"/"false" strings to booleans; other strings -> 0
         if (s == "true") {
             emit("PUSHI", 1);
+            echoToken();
+            advance();
+            return VarType::Boolean;
         } else if (s == "false") {
             emit("PUSHI", 0);
+            echoToken();
+            advance();
+            return VarType::Boolean;
         } else {
             // For A3 we don't actually support printing arbitrary strings,
             // so just push 0 as a dummy value.
             emit("PUSHI", 0);
+            echoToken();
+            advance();
+            return VarType::Integer;
         }
-
-        echoToken();
-        advance();
 
     } else {
         errorHere("primary expected");
+        return VarType::Integer; // 도달 안 해야 하지만 안전용
     }
 }
+
 
 void Parser::parsePrimaryPrime() {
     if (isSep("(")) {
